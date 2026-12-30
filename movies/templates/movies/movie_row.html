@@ -1,0 +1,11 @@
+{% if movies %}
+<section class="mb-5">
+  <div class="section-head">
+    <h2>{{ title }}</h2>
+    {% if more %}<a href="{{ more }}">View all <i class="bi bi-arrow-right"></i></a>{% endif %}
+  </div>
+  <div class="mgrid">
+    {% for m in movies|slice:":5" %}{% include 'movies/movie_card.html' %}{% endfor %}
+  </div>
+</section>
+{% endif %}

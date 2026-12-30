@@ -1,0 +1,112 @@
+{% extends 'movies/base.html' %}
+{% block title %}Select Seats | MovieBooking{% endblock %}
+
+{% block content %}
+<div class="mb-4">
+  <h3 class="fw-bold mb-1">{{ show.movie.title }}</h3>
+  <p class="text-muted mb-0">
+    <i class="bi bi-geo-alt"></i> {{ show.theater.name }}{% if show.theater %}, {{ show.theater.city.name }}{% endif %}
+    &nbsp;·&nbsp; <i class="bi bi-calendar-event"></i> {{ show.show_date|date:"D, d M Y" }}
+    &nbsp;·&nbsp; <i class="bi bi-clock"></i> {{ show.show_time|time:"h:i A" }}
+  </p>
+</div>
+
+{% if error %}<div class="alert alert-danger">{{ error }}</div>{% endif %}
+<div id="liveNote" class="alert alert-warning d-none">Some seats were just taken by another user and were deselected.</div>
+
+<div class="card p-3 p-md-4">
+  <form method="post" id="seatForm">
+    {% csrf_token %}
+
+    <div class="screen-wrap"><div class="screen"></div></div>
+    <p class="text-center text-muted small mb-4">All eyes this way, screen</p>
+
+    {% for r in grid %}
+    <div class="seat-row">
+      <span class="row-label">{{ r.row }}</span>
+      {% for s in r.seats %}
+        <label class="seat state-{{ s.state }}" title="{{ s.label }} - {{ s.state }}">
+          <input type="checkbox" name="seats" value="{{ s.label }}"
+                 {% if s.state == 'mine' %}checked{% endif %}
+                 {% if s.state == 'booked' or s.state == 'reserved' %}disabled{% endif %}>
+          <span>{{ s.number }}</span>
+        </label>
+      {% endfor %}
+    </div>
+    {% endfor %}
+
+    <div class="legend mt-4 flex-wrap">
+      <div><i style="border:1px solid var(--ok)"></i>Available</div>
+      <div><i style="background:linear-gradient(135deg,var(--brand),var(--brand-2))"></i>Selected</div>
+      <div><i style="background:#8a6d1d"></i>Reserved (held {{ hold_minutes }} min)</div>
+      <div><i style="background:#2a2f45"></i>Booked</div>
+    </div>
+
+    <div class="summary-bar d-flex flex-wrap justify-content-between align-items-center gap-3">
+      <div>
+        <div class="text-muted small">Selected seats</div>
+        <div id="seatList" class="fw-semibold">No seats selected</div>
+      </div>
+      <div class="text-end">
+        <div class="text-muted small">Total</div>
+        <div class="fs-5 fw-bold">₹<span id="total">0.00</span></div>
+      </div>
+      <button class="btn btn-danger px-4" id="payBtn" disabled>Proceed to pay</button>
+    </div>
+  </form>
+</div>
+{% endblock %}
+
+{% block extra_js %}
+<script>
+  const statusUrl = "{% url 'seat_status' show.id %}";
+  const price = {{ price|stringformat:"s" }};
+  const max = {{ max_seats }};
+  const boxes = Array.from(document.querySelectorAll('input[name="seats"]'));
+  const note = document.getElementById('liveNote');
+
+  boxes.forEach(b => { if (b.disabled) b.dataset.locked = '1'; });
+
+  function update() {
+    const chosen = boxes.filter(b => b.checked).map(b => b.value);
+    document.getElementById('total').textContent = (chosen.length * price).toFixed(2);
+    document.getElementById('seatList').textContent = chosen.length ? chosen.join(', ') : 'No seats selected';
+    document.getElementById('payBtn').disabled = chosen.length === 0;
+    boxes.forEach(b => {
+      if (!b.dataset.locked) b.disabled = !b.checked && chosen.length >= max;
+    });
+  }
+
+  function applyStates(states) {
+    let lostSeat = false;
+    boxes.forEach(b => {
+      const st = states[b.value] || 'available';
+      const label = b.closest('label');
+      label.className = 'seat state-' + st;
+      label.title = b.value + ' - ' + st;
+      if (st === 'booked' || st === 'reserved') {
+        if (b.checked) lostSeat = true;
+        b.checked = false;
+        b.dataset.locked = '1';
+        b.disabled = true;
+      } else {
+        delete b.dataset.locked;
+        b.disabled = false;
+      }
+    });
+    if (lostSeat) note.classList.remove('d-none');
+    update();
+  }
+
+  async function poll() {
+    try {
+      const res = await fetch(statusUrl, { headers: { 'Accept': 'application/json' } });
+      if (res.ok) applyStates((await res.json()).seats);
+    } catch (e) { /* ignore network errors, try again next time */ }
+  }
+
+  boxes.forEach(b => b.addEventListener('change', update));
+  update();
+  setInterval(poll, 4000);
+</script>
+{% endblock %}

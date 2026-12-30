@@ -1,0 +1,21 @@
+<a href="{% url 'movie_detail' m.id %}" class="mcard">
+  <div class="mcard-poster">
+    {% with p=m.posters.all.0 %}
+      {% if p %}<img src="{{ p.image.url }}" alt="{{ m.title }}" loading="lazy">
+      {% else %}<div class="no-poster"><i class="bi bi-film"></i></div>{% endif %}
+    {% endwith %}
+    {% if m.avg_rating %}<span class="mcard-rating"><i class="bi bi-star-fill"></i> {{ m.avg_rating|floatformat:1 }}</span>{% endif %}
+    <span class="mcard-book">Book Tickets</span>
+  </div>
+  <div class="mcard-body">
+    <div class="mcard-title">{{ m.title }}</div>
+    <div class="mcard-meta">
+      {% for g in m.genres.all|slice:":1" %}{{ g.name }}{% endfor %}{% if m.duration_minutes %} · {{ m.duration_display|cut:' 0m' }}{% endif %}
+      {% if m.age_certification %} <span class="cert">{{ m.age_certification }}</span>{% endif %}
+    </div>
+    <div class="mcard-foot">
+      <span class="price">₹{{ m.ticket_price|floatformat:0 }}</span>
+      <span class="view">View details <i class="bi bi-arrow-right"></i></span>
+    </div>
+  </div>
+</a>

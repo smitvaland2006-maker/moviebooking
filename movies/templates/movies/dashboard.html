@@ -1,0 +1,236 @@
+{% extends 'movies/base.html' %}
+{% block title %}Admin Dashboard | MovieBooking{% endblock %}
+
+{% block extra_head %}
+<style>
+  .dash { --surface:#191919; --ink:#efefef; --muted:#9c9c9c; --grid:#303030; --axis:#474747; }
+  .dash .panel { background:var(--surface); border:1px solid var(--grid); border-radius:12px; padding:18px 20px; height:100%; }
+  .dash h2.panel-title { font-size:1rem; font-weight:600; color:var(--ink); margin:0 0 2px; }
+  .dash .sub { color:var(--muted); font-size:.82rem; margin-bottom:10px; }
+  .dash .big-number { font-size:2.6rem; font-weight:700; color:var(--ink); line-height:1.1; }
+  .dash .kpi-n { font-size:1.5rem; font-weight:600; color:var(--ink); }
+  .dash .kpi-l { color:var(--muted); font-size:.8rem; }
+  .dash .chart-box { position:relative; height:260px; }
+  .dash table { color:var(--ink); font-size:.85rem; }
+  .dash table th { color:var(--muted); font-weight:500; border-color:var(--grid); }
+  .dash table td { border-color:var(--grid); }
+  .dash details summary { color:var(--muted); font-size:.8rem; cursor:pointer; margin-top:8px; }
+  .dash .tbl-wrap { max-height:220px; overflow:auto; }
+  .dash .chart-legend { display:flex; gap:14px; font-size:.8rem; color:var(--ink); margin-bottom:6px; }
+  .dash .chart-legend i { display:inline-block; width:10px; height:10px; border-radius:2px; margin-right:6px; }
+  .dash .filters { background:var(--surface); border:1px solid var(--grid); border-radius:12px; padding:12px 16px; }
+  .dash .bar-cell { background:#338ced; height:8px; border-radius:0 4px 4px 0; min-width:2px; }
+</style>
+{% endblock %}
+
+{% block content %}
+<div class="dash">
+  <div class="d-flex flex-wrap justify-content-between align-items-center mb-3 gap-2">
+    <h3 class="fw-bold mb-0">Admin dashboard</h3>
+    <div class="dropdown">
+      <button class="btn btn-sm btn-outline-light dropdown-toggle" data-bs-toggle="dropdown">Export CSV</button>
+      <ul class="dropdown-menu dropdown-menu-end">
+        {% for key, label in exports %}
+        <li><a class="dropdown-item" href="{% url 'dashboard_export' %}?report={{ key }}&amp;{{ p.query }}">{{ label }}</a></li>
+        {% endfor %}
+      </ul>
+    </div>
+  </div>
+
+  <form method="get" class="filters d-flex flex-wrap align-items-end gap-3 mb-3">
+    <div class="btn-group btn-group-sm" role="group" aria-label="Quick ranges">
+      {% for days, url, active in presets %}
+      <a class="btn {% if active %}btn-danger{% else %}btn-outline-light{% endif %}" href="{{ url }}">{{ days }}d</a>
+      {% endfor %}
+    </div>
+    <div><label class="kpi-l d-block">From</label><input type="date" name="start" value="{{ p.start|date:'Y-m-d' }}" class="form-control form-control-sm"></div>
+    <div><label class="kpi-l d-block">To</label><input type="date" name="end" value="{{ p.end|date:'Y-m-d' }}" class="form-control form-control-sm"></div>
+    <div><label class="kpi-l d-block">Group by</label>
+      <select name="group" class="form-select form-select-sm">
+        {% for g in groups %}<option value="{{ g }}" {% if p.group == g %}selected{% endif %}>{{ g|capfirst }}</option>{% endfor %}
+      </select></div>
+    <button class="btn btn-sm btn-danger">Apply</button>
+  </form>
+
+  <div class="row g-3 mb-3">
+    <div class="col-lg-4">
+      <div class="panel">
+        <div class="kpi-l">Revenue · {{ p.start|date:"d M Y" }} – {{ p.end|date:"d M Y" }}</div>
+        <div class="big-number">{{ kpi.revenue }}</div>
+        <div class="sub mb-0">{{ kpi.paid_orders }} paid orders · average {{ kpi.avg_order }}</div>
+      </div>
+    </div>
+    <div class="col-lg-8">
+      <div class="row g-3 h-100">
+        {% for n, l in tiles %}
+        <div class="col-6 col-md-3"><div class="panel py-3"><div class="kpi-n">{{ n }}</div><div class="kpi-l">{{ l }}</div></div></div>
+        {% endfor %}
+      </div>
+    </div>
+  </div>
+
+  <div class="row g-3 mb-3">
+    <div class="col-lg-6"><div class="panel">
+      <h2 class="panel-title">Revenue by {{ p.group }}</h2><div class="sub">Paid orders, in rupees</div>
+      <div class="chart-box"><canvas id="c-revenue" role="img" aria-label="Revenue over time"></canvas></div>
+      <details><summary>View as table</summary><div class="tbl-wrap" id="t-revenue"></div></details>
+    </div></div>
+    <div class="col-lg-6"><div class="panel">
+      <h2 class="panel-title">Booking trends</h2><div class="sub">Bookings made per {{ p.group }}</div>
+      <div class="chart-legend"><span><i style="background:#338ced"></i>Confirmed</span><span><i style="background:#e76624"></i>Cancelled / expired</span></div>
+      <div class="chart-box" style="height:222px"><canvas id="c-trend" role="img" aria-label="Booking trends"></canvas></div>
+      <details><summary>View as table</summary><div class="tbl-wrap" id="t-trend"></div></details>
+    </div></div>
+  </div>
+
+  <div class="row g-3 mb-3">
+    <div class="col-lg-6"><div class="panel">
+      <h2 class="panel-title">When customers book</h2><div class="sub">Confirmed bookings by hour of day · peak {{ kpi.peak_hour }}</div>
+      <div class="chart-box"><canvas id="c-hours" role="img" aria-label="Bookings by hour"></canvas></div>
+      <details><summary>View as table</summary><div class="tbl-wrap" id="t-hours"></div></details>
+    </div></div>
+    <div class="col-lg-6"><div class="panel">
+      <h2 class="panel-title">Seats sold by show time</h2><div class="sub">Confirmed seats by show start hour</div>
+      <div class="chart-box"><canvas id="c-showhours" role="img" aria-label="Seats by show hour"></canvas></div>
+      <details><summary>View as table</summary><div class="tbl-wrap" id="t-showhours"></div></details>
+    </div></div>
+  </div>
+
+  <div class="row g-3 mb-3">
+    <div class="col-lg-6"><div class="panel">
+      <h2 class="panel-title">Theater occupancy</h2><div class="sub">Seats sold ÷ seats available, shows already held ({{ kpi.occupancy }}% overall){% if occupancy_total_rows > 12 %} · top 12 of {{ occupancy_total_rows }}{% endif %}</div>
+      <div class="chart-box"><canvas id="c-occ" role="img" aria-label="Occupancy by theater"></canvas></div>
+      <details><summary>View as table</summary><div class="tbl-wrap" id="t-occ"></div></details>
+    </div></div>
+    <div class="col-lg-6"><div class="panel">
+      <h2 class="panel-title">User growth</h2><div class="sub">Total registered users at the end of each {{ p.group }} · {{ kpi.new_users }} new in range</div>
+      <div class="chart-box"><canvas id="c-users" role="img" aria-label="User growth"></canvas></div>
+      <details><summary>View as table</summary><div class="tbl-wrap" id="t-users"></div></details>
+    </div></div>
+  </div>
+
+  <div class="row g-3 mb-3">
+    <div class="col-lg-6"><div class="panel">
+      <h2 class="panel-title">Most booked movies</h2><div class="sub">Confirmed bookings</div>
+      <table class="table table-sm table-borderless mb-0 align-middle">
+        <thead><tr><th>Movie</th><th class="text-end">Bookings</th><th class="text-end">Sales</th></tr></thead>
+        <tbody>{% for m in top_movies %}
+          <tr><td>{{ m.show__movie__title }}</td><td class="text-end">{{ m.bookings }}</td><td class="text-end">{{ m.revenue }}</td></tr>
+        {% empty %}<tr><td colspan="3" class="text-muted">No bookings in this range.</td></tr>{% endfor %}</tbody>
+      </table>
+    </div></div>
+    <div class="col-lg-6"><div class="panel">
+      <h2 class="panel-title">Top theaters</h2><div class="sub">By ticket sales</div>
+      <table class="table table-sm table-borderless mb-0 align-middle">
+        <thead><tr><th>Theater</th><th class="text-end">Bookings</th><th class="text-end">Sales</th></tr></thead>
+        <tbody>{% for t in top_theaters %}
+          <tr><td>{{ t.show__theater__name }} <span class="text-muted">{{ t.show__theater__city__name }}</span></td><td class="text-end">{{ t.bookings }}</td><td class="text-end">{{ t.revenue }}</td></tr>
+        {% empty %}<tr><td colspan="3" class="text-muted">No bookings in this range.</td></tr>{% endfor %}</tbody>
+      </table>
+    </div></div>
+  </div>
+
+  <div class="panel mb-4">
+    <h2 class="panel-title">Cancellations, refunds and payment failures</h2>
+    <div class="sub">Cancellation rate = refunded payments ÷ (paid + refunded)</div>
+    <div class="row g-3 text-center">
+      <div class="col-6 col-md-3"><div class="kpi-n">{{ kpi.cancellation_rate }}%</div><div class="kpi-l">Cancellation rate</div></div>
+      <div class="col-6 col-md-3"><div class="kpi-n">{{ kpi.refunded }}</div><div class="kpi-l">Refunds · {{ kpi.refunded_amount }}</div></div>
+      <div class="col-6 col-md-3"><div class="kpi-n">{{ kpi.refund_pending }}</div><div class="kpi-l">Refunds waiting · {{ kpi.refund_pending_amount }}</div></div>
+      <div class="col-6 col-md-3"><div class="kpi-n">{{ kpi.failure_rate }}%</div><div class="kpi-l">Failed / abandoned payments ({{ kpi.failed }} of {{ kpi.payments }})</div></div>
+    </div>
+  </div>
+</div>
+
+{{ charts|json_script:"chart-data" }}
+{% endblock %}
+
+{% block extra_js %}
+<script src="https://cdn.jsdelivr.net/npm/chart.js@4.4.3/dist/chart.umd.min.js"></script>
+<script>
+(function () {
+  var D = JSON.parse(document.getElementById('chart-data').textContent);
+  var BLUE = '#338ced', ORANGE = '#e76624', INK = '#efefef', MUTED = '#9c9c9c', GRID = '#303030', AXIS = '#474747', SURF = '#191919';
+  var inr = new Intl.NumberFormat('en-IN');
+  if (window.Chart) {
+    Chart.defaults.color = MUTED;
+    Chart.defaults.font.family = getComputedStyle(document.body).fontFamily;
+  }
+
+  // vertical hairline that follows the pointer on line charts
+  var crosshair = { id: 'crosshair', afterDatasetsDraw: function (c) {
+    var a = c.tooltip && c.tooltip.getActiveElements && c.tooltip.getActiveElements();
+    if (!a || !a.length || c.config.type !== 'line') return;
+    var x = a[0].element.x, ctx = c.ctx;
+    ctx.save(); ctx.strokeStyle = AXIS; ctx.lineWidth = 1; ctx.beginPath();
+    ctx.moveTo(x, c.chartArea.top); ctx.lineTo(x, c.chartArea.bottom); ctx.stroke(); ctx.restore();
+  }};
+
+  function table(id, headers, rows) {
+    var host = document.getElementById(id); if (!host) return;
+    var t = document.createElement('table'); t.className = 'table table-sm table-borderless mb-0';
+    var h = t.createTHead().insertRow();
+    headers.forEach(function (x, i) { var th = document.createElement('th'); th.textContent = x; if (i) th.className = 'text-end'; h.appendChild(th); });
+    var b = t.createTBody();
+    rows.forEach(function (r) { var tr = b.insertRow(); r.forEach(function (v, i) { var td = tr.insertCell(); td.textContent = v; if (i) td.className = 'text-end'; }); });
+    host.appendChild(t);
+  }
+
+  function base(opts) {
+    opts = opts || {};
+    return {
+      responsive: true, maintainAspectRatio: false, animation: false,
+      interaction: { mode: 'index', intersect: false },
+      plugins: {
+        legend: { display: false },
+        tooltip: { backgroundColor: SURF, borderColor: AXIS, borderWidth: 1, titleColor: MUTED, bodyColor: INK,
+                   padding: 10, displayColors: true, boxWidth: 8, boxHeight: 8,
+                   callbacks: { label: function (i) { var v = i.parsed[opts.horizontal ? 'x' : 'y']; return ' ' + i.dataset.label + ': ' + (opts.money ? '₹' : '') + inr.format(v) + (opts.suffix || ''); } } }
+      },
+      scales: {
+        x: { grid: { display: !!opts.horizontal, color: GRID }, border: { color: AXIS }, ticks: { maxTicksLimit: opts.horizontal ? 6 : 10, maxRotation: 0 } },
+        y: { beginAtZero: true, grid: { color: GRID }, border: { display: false },
+             ticks: { maxTicksLimit: 6, callback: function (v) { return (opts.money ? '₹' : '') + inr.format(v) + (opts.suffix || ''); } } }
+      }
+    };
+  }
+
+  function bars(id, labels, label, data, color, o) {
+    o = o || {};
+    var opt = base(o);
+    if (o.horizontal) { opt.indexAxis = 'y'; opt.scales.x.grid.display = true; opt.scales.y.grid.display = false; opt.scales.y.ticks.callback = function (v) { var t = this.getLabelForValue(v); return t.length > 22 ? t.slice(0, 21) + '…' : t; }; opt.scales.x.ticks.callback = function (v) { return v + (o.suffix || ''); }; opt.scales.y.beginAtZero = false; opt.scales.y.ticks.autoSkip = false; opt.scales.y.ticks.maxTicksLimit = 20; opt.scales.x.beginAtZero = true; opt.scales.y.border = { color: AXIS }; opt.scales.x.border = { display: false }; if (o.suffix) opt.scales.x.max = 100; }
+    new Chart(document.getElementById(id), { type: 'bar', plugins: [],
+      data: { labels: labels, datasets: [{ label: label, data: data, backgroundColor: color, borderRadius: 4, borderSkipped: 'bottom', maxBarThickness: 24 }] }, options: opt });
+  }
+
+  function lines(id, labels, sets, o) {
+    var opt = base(o);
+    new Chart(document.getElementById(id), { type: 'line', plugins: [crosshair],
+      data: { labels: labels, datasets: sets.map(function (s) { return {
+        label: s.label, data: s.data, borderColor: s.color, backgroundColor: s.color, borderWidth: 2, tension: 0,
+        pointRadius: labels.length > 45 ? 0 : 4, pointHoverRadius: 5, pointBackgroundColor: s.color, pointBorderColor: SURF, pointBorderWidth: 2 }; }) },
+      options: opt });
+  }
+
+  if (!window.Chart) { document.querySelectorAll('.chart-box').forEach(function (b) { b.textContent = 'Charts need the Chart.js script (internet access). The tables below each chart still work.'; }); }
+
+  var R = D.revenue, T = D.trend, U = D.users, H = D.hours, O = D.occupancy;
+  if (window.Chart) {
+    if (R.labels.length <= 31) bars('c-revenue', R.labels, 'Revenue', R.revenue, BLUE, { money: true });
+    else lines('c-revenue', R.labels, [{ label: 'Revenue', data: R.revenue, color: BLUE }], { money: true });
+    lines('c-trend', T.labels, [{ label: 'Confirmed', data: T.confirmed, color: BLUE }, { label: 'Cancelled / expired', data: T.cancelled, color: ORANGE }]);
+    bars('c-hours', H.labels, 'Bookings', H.booked, BLUE);
+    bars('c-showhours', H.labels, 'Seats sold', H.shows, BLUE);
+    bars('c-occ', O.labels, 'Occupancy', O.values, BLUE, { horizontal: true, suffix: '%' });
+    lines('c-users', U.labels, [{ label: 'Total users', data: U.total, color: BLUE }]);
+  }
+
+  table('t-revenue', ['Period', 'Revenue', 'Paid orders'], R.labels.map(function (l, i) { return [l, '₹' + inr.format(R.revenue[i]), R.orders[i]]; }));
+  table('t-trend', ['Period', 'Confirmed', 'Cancelled / expired'], T.labels.map(function (l, i) { return [l, T.confirmed[i], T.cancelled[i]]; }));
+  table('t-hours', ['Hour', 'Bookings'], H.labels.map(function (l, i) { return [l, H.booked[i]]; }));
+  table('t-showhours', ['Show time', 'Seats sold'], H.labels.map(function (l, i) { return [l, H.shows[i]]; }));
+  table('t-occ', ['Theater', 'Occupancy'], O.labels.map(function (l, i) { return [l, O.values[i] + '%']; }));
+  table('t-users', ['Period', 'New users', 'Total users'], U.labels.map(function (l, i) { return [l, U.new[i], U.total[i]]; }));
+})();
+</script>
+{% endblock %}

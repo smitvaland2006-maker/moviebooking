@@ -1,0 +1,42 @@
+{% extends 'movies/base.html' %}
+{% block title %}Ticket #{{ booking.id }} | MovieBooking{% endblock %}
+
+{% block content %}
+<div class="ticket-card">
+  <div class="ticket-head">
+    <span class="badge bg-light text-dark">CONFIRMED</span>
+    <h2>{{ booking.show.movie.title }}</h2>
+    <small>Booking ID #{{ booking.id }}</small>
+  </div>
+
+  <div class="ticket-body">
+    <dl class="mb-0">
+      <dt>Theater</dt>
+      <dd>{{ booking.show.theater.name }}, {{ booking.show.theater.city.name }}</dd>
+      <dt>Date and time</dt>
+      <dd>{{ booking.show.show_date|date:"D, d M Y" }} · {{ booking.show.show_time|time:"h:i A" }}</dd>
+      <dt>Seats</dt>
+      <dd>{{ seats|join:", " }}</dd>
+      <dt>Amount paid</dt>
+      <dd>₹{{ booking.total_amount }}</dd>
+    </dl>
+    <div id="qr"></div>
+  </div>
+
+  <div class="ticket-foot">Show this QR code at the entrance</div>
+</div>
+
+<div class="text-center mt-3 no-print">
+  <button class="btn btn-danger" onclick="window.print()"><i class="bi bi-printer"></i> Print ticket</button>
+  <a class="btn btn-outline-light" href="{% url 'my_bookings' %}">Back</a>
+</div>
+{% endblock %}
+
+{% block extra_js %}
+<script src="https://cdnjs.cloudflare.com/ajax/libs/qrcodejs/1.0.0/qrcode.min.js"></script>
+<script>
+  new QRCode(document.getElementById('qr'), {
+    text: "{{ qr_text|escapejs }}", width: 130, height: 130
+  });
+</script>
+{% endblock %}

@@ -1,0 +1,178 @@
+{% extends 'movies/base.html' %}
+{% block title %}{{ movie.title }} | MovieBooking{% endblock %}
+
+{% block content %}
+<div class="row g-4 mb-5">
+  <!-- Posters -->
+  <div class="col-md-4 col-lg-3">
+    {% with posters=movie.posters.all %}
+      {% if posters %}
+        <div id="posterCarousel" class="carousel slide rounded overflow-hidden" data-bs-ride="carousel">
+          <div class="carousel-inner">
+            {% for p in posters %}
+              <div class="carousel-item {% if forloop.first %}active{% endif %}">
+                <img src="{{ p.image.url }}" class="d-block w-100" style="aspect-ratio:2/3;object-fit:cover" alt="{{ movie.title }} poster {{ forloop.counter }}">
+              </div>
+            {% endfor %}
+          </div>
+          {% if posters|length > 1 %}
+            <button class="carousel-control-prev" type="button" data-bs-target="#posterCarousel" data-bs-slide="prev"><span class="carousel-control-prev-icon"></span></button>
+            <button class="carousel-control-next" type="button" data-bs-target="#posterCarousel" data-bs-slide="next"><span class="carousel-control-next-icon"></span></button>
+          {% endif %}
+        </div>
+      {% else %}
+        <div class="d-flex align-items-center justify-content-center rounded text-muted" style="aspect-ratio:2/3;background:#151826"><i class="bi bi-film display-3"></i></div>
+      {% endif %}
+    {% endwith %}
+  </div>
+
+  <!-- Details -->
+  <div class="col-md-8 col-lg-9">
+    <h1 class="fw-bold mb-2">{{ movie.title }}</h1>
+
+    <div class="d-flex flex-wrap align-items-center gap-2 mb-3">
+      {% if avg_rating %}
+        <span class="badge text-bg-warning fs-6"><i class="bi bi-star-fill"></i> {{ avg_rating }}/5</span>
+        <span class="text-muted small">{{ review_count }} review{{ review_count|pluralize }}</span>
+      {% else %}
+        <span class="text-muted small">No ratings yet</span>
+      {% endif %}
+      {% if movie.age_certification %}<span class="badge text-bg-secondary">{{ movie.age_certification }}</span>{% endif %}
+      {% if movie.duration_display %}<span class="badge text-bg-dark border">{{ movie.duration_display }}</span>{% endif %}
+      {% if movie.release_date %}<span class="badge text-bg-dark border">{{ movie.release_date|date:"d M Y" }}</span>{% endif %}
+    </div>
+
+    <p class="mb-2">
+      <span class="text-muted">Genres:</span>
+      {% for g in movie.genres.all %}<span class="badge rounded-pill text-bg-danger">{{ g.name }}</span>{% empty %}<span class="text-muted">Not specified</span>{% endfor %}
+    </p>
+    <p class="mb-3">
+      <span class="text-muted">Languages:</span>
+      {% for l in movie.languages.all %}<span class="badge rounded-pill text-bg-info">{{ l.name }}</span>{% empty %}<span class="text-muted">Not specified</span>{% endfor %}
+    </p>
+
+    <p>{{ movie.description|linebreaksbr }}</p>
+
+    <div class="d-flex flex-wrap gap-2">
+      <a href="#shows" class="btn btn-danger"><i class="bi bi-ticket-perforated"></i> Book tickets</a>
+      {% if movie.trailer_embed_url %}
+        <a href="#trailer" class="btn btn-outline-light"><i class="bi bi-play-circle"></i> Watch trailer</a>
+      {% endif %}
+    </div>
+  </div>
+</div>
+
+<!-- Cast -->
+{% with cast=movie.cast.all %}
+{% if cast %}
+<section class="mb-5">
+  <h4 class="fw-bold mb-3">Cast &amp; crew</h4>
+  <div class="d-flex flex-wrap gap-4">
+    {% for c in cast %}
+      <div class="text-center" style="width:96px">
+        {% if c.photo %}
+          <img src="{{ c.photo.url }}" alt="{{ c.name }}" class="rounded-circle mb-2" style="width:80px;height:80px;object-fit:cover">
+        {% else %}
+          <div class="rounded-circle mb-2 mx-auto d-flex align-items-center justify-content-center fw-bold fs-4" style="width:80px;height:80px;background:#1d2135">{{ c.name|slice:":1" }}</div>
+        {% endif %}
+        <div class="small fw-semibold">{{ c.name }}</div>
+        <div class="text-muted" style="font-size:.75rem">{% if c.character_name %}{{ c.character_name }}{% else %}{{ c.get_role_display }}{% endif %}</div>
+      </div>
+    {% endfor %}
+  </div>
+</section>
+{% endif %}
+{% endwith %}
+
+<!-- Trailer -->
+{% with embed=movie.trailer_embed_url %}
+{% if embed %}
+<section id="trailer" class="mb-5">
+  <h4 class="fw-bold mb-3">Trailer</h4>
+  <div class="ratio ratio-16x9 rounded overflow-hidden" style="max-width:860px">
+    <iframe src="{{ embed }}" title="{{ movie.title }} trailer"
+            allow="accelerometer; autoplay; clipboard-write; encrypted-media; gyroscope; picture-in-picture"
+            referrerpolicy="strict-origin-when-cross-origin" allowfullscreen></iframe>
+  </div>
+  <a href="{{ movie.trailer_url }}" target="_blank" rel="noopener noreferrer" class="small text-muted d-inline-block mt-2">Trailer not loading? Watch on YouTube</a>
+</section>
+{% endif %}
+{% endwith %}
+
+<!-- Showtimes -->
+<section id="shows" class="mb-5">
+  <h4 class="fw-bold mb-3">Showtimes</h4>
+  {% for s in shows %}
+    <div class="card p-3 mb-2 d-flex flex-row flex-wrap justify-content-between align-items-center gap-2">
+      <div>
+        <div class="fw-semibold">{{ s.theater.name|default:"Theater TBA" }}{% if s.theater %}, {{ s.theater.city.name }}{% endif %}</div>
+        <div class="text-muted small">{{ s.show_date|date:"D, d M Y" }} · {{ s.show_time|time:"h:i A" }}</div>
+      </div>
+      <a href="{% url 'seat_select' s.id %}" class="btn btn-danger btn-sm">Select seats · ₹{{ movie.ticket_price }}</a>
+    </div>
+  {% empty %}
+    <div class="alert alert-secondary">No upcoming shows available for this movie.</div>
+  {% endfor %}
+</section>
+
+<!-- Reviews -->
+<section id="reviews" class="mb-5">
+  <h4 class="fw-bold mb-3">Reviews</h4>
+
+  {% if user.is_authenticated %}
+    {% if can_review %}
+      <form method="post" class="card p-3 mb-4">
+        {% csrf_token %}
+        <div class="fw-semibold mb-2">{% if my_review %}Edit your review{% else %}Write a review{% endif %}</div>
+        <div class="row g-2">
+          <div class="col-sm-3">
+            <select name="rating" class="form-select" required>
+              <option value="">Rating</option>
+              {% for n in "54321" %}
+                <option value="{{ n }}" {% if my_review.rating|stringformat:"s" == n %}selected{% endif %}>{{ n }} ★</option>
+              {% endfor %}
+            </select>
+          </div>
+          <div class="col-sm-9">
+            <textarea name="text" rows="2" maxlength="2000" class="form-control" placeholder="What did you think? (optional)">{{ my_review.text }}</textarea>
+          </div>
+        </div>
+        <div class="mt-2"><button class="btn btn-danger btn-sm">{% if my_review %}Update review{% else %}Submit review{% endif %}</button></div>
+      </form>
+    {% else %}
+      <div class="alert alert-secondary">You can rate and review this movie after you have booked a ticket and watched the show.</div>
+    {% endif %}
+  {% else %}
+    <div class="alert alert-secondary"><a href="{% url 'login' %}?next={{ request.path }}">Log in</a> to review movies you have watched.</div>
+  {% endif %}
+
+  {% for r in reviews %}
+    <div class="card p-3 mb-2">
+      <div class="d-flex flex-wrap justify-content-between gap-2">
+        <div>
+          <strong>{{ r.user.username }}</strong>
+          {% if r.verified_viewer %}<span class="badge text-bg-success ms-1"><i class="bi bi-patch-check-fill"></i> Verified viewer</span>{% endif %}
+          <div class="text-warning">
+            {% for i in "12345" %}{% if forloop.counter <= r.rating %}<i class="bi bi-star-fill"></i>{% else %}<i class="bi bi-star"></i>{% endif %}{% endfor %}
+          </div>
+        </div>
+        <div class="text-muted small text-end">
+          {{ r.created_at|date:"d M Y" }}{% if r.updated_at and r.updated_at|date:"U" != r.created_at|date:"U" %} (edited){% endif %}
+          {% if user.is_authenticated and r.user_id != user.id %}
+            <form method="post" action="{% url 'report_review' r.id %}" class="d-inline">
+              {% csrf_token %}
+              <button class="btn btn-link btn-sm text-muted p-0 ms-2">Report</button>
+            </form>
+          {% endif %}
+        </div>
+      </div>
+      {% if r.text %}<p class="mb-0 mt-2">{{ r.text|linebreaksbr }}</p>{% endif %}
+    </div>
+  {% empty %}
+    <p class="text-muted">No reviews yet.</p>
+  {% endfor %}
+</section>
+
+<!-- Similar movies -->
+{% include 'movies/movie_row.html' with title='Similar movies' movies=similar %}
+{% endblock %}

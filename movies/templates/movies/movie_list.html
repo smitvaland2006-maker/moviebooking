@@ -1,0 +1,135 @@
+{% extends 'movies/base.html' %}
+{% block title %}Movies | MovieBooking{% endblock %}
+
+{% block content %}
+<div class="mb-4">
+  <h1 class="page-title">Discover Movies</h1>
+  <p class="page-sub">Find your next cinematic experience{% if not has_filters %} &middot; {{ total_count }} movie{{ total_count|pluralize }} to explore{% endif %}</p>
+</div>
+
+<form method="get" id="filterForm" class="filter-panel mb-5">
+  {% if f.q %}<input type="hidden" name="q" value="{{ f.q }}">{% endif %}
+  <div class="row g-3 align-items-end">
+    <div class="col-6 col-md-2">
+      <select name="genre" class="form-select" aria-label="Genre">
+        <option value="">All genres</option>
+        {% for g in genres %}<option value="{{ g.id }}" {% if f.genre == g.id %}selected{% endif %}>{{ g.name }}</option>{% endfor %}
+      </select>
+    </div>
+    <div class="col-6 col-md-2">
+      <select name="language" class="form-select" aria-label="Language">
+        <option value="">All languages</option>
+        {% for l in languages %}<option value="{{ l.id }}" {% if f.language == l.id %}selected{% endif %}>{{ l.name }}</option>{% endfor %}
+      </select>
+    </div>
+    <div class="col-6 col-md-2">
+      <select name="city" class="form-select" aria-label="City">
+        <option value="">All cities</option>
+        {% for c in cities %}<option value="{{ c.id }}" {% if f.city == c.id %}selected{% endif %}>{{ c.name }}</option>{% endfor %}
+      </select>
+    </div>
+    <div class="col-6 col-md-2">
+      <select name="theater" class="form-select" aria-label="Theater">
+        <option value="">All theaters</option>
+        {% for t in theaters %}<option value="{{ t.id }}" {% if f.theater == t.id %}selected{% endif %}>{{ t.name }}</option>{% endfor %}
+      </select>
+    </div>
+    <div class="col-6 col-md-2">
+      <select name="sort" class="form-select" aria-label="Sort by">
+        <option value="popular" {% if f.sort == 'popular' %}selected{% endif %}>Sort: Popularity</option>
+        <option value="newest" {% if f.sort == 'newest' %}selected{% endif %}>Sort: Newest</option>
+        <option value="rating" {% if f.sort == 'rating' %}selected{% endif %}>Sort: Rating</option>
+        <option value="price_low" {% if f.sort == 'price_low' %}selected{% endif %}>Sort: Price low to high</option>
+        <option value="price_high" {% if f.sort == 'price_high' %}selected{% endif %}>Sort: Price high to low</option>
+        <option value="title" {% if f.sort == 'title' %}selected{% endif %}>Sort: A to Z</option>
+      </select>
+    </div>
+    <div class="col-6 col-md-2 d-flex gap-2">
+      <button class="btn btn-danger flex-fill">Apply</button>
+      <button type="button" class="btn btn-outline-light" title="More filters" aria-label="More filters"
+              data-bs-toggle="collapse" data-bs-target="#moreFilters"
+              aria-expanded="{% if f.show_date or f.min_rating or f.timing or f.release_from or f.release_to %}true{% else %}false{% endif %}">
+        <i class="bi bi-sliders"></i>
+      </button>
+    </div>
+  </div>
+
+  <div class="collapse {% if f.show_date or f.min_rating or f.timing or f.release_from or f.release_to %}show{% endif %}" id="moreFilters">
+    <div class="row g-3 mt-0 pt-3">
+      <div class="col-6 col-md-2">
+        <label class="form-label">Show date</label>
+        <input type="date" name="show_date" value="{{ f.show_date }}" class="form-control">
+      </div>
+      <div class="col-6 col-md-2">
+        <label class="form-label">Rating</label>
+        <select name="min_rating" class="form-select">
+          <option value="">Any rating</option>
+          <option value="4" {% if f.min_rating == 4 %}selected{% endif %}>4 stars and above</option>
+          <option value="3" {% if f.min_rating == 3 %}selected{% endif %}>3 stars and above</option>
+          <option value="2" {% if f.min_rating == 2 %}selected{% endif %}>2 stars and above</option>
+        </select>
+      </div>
+      <div class="col-6 col-md-3">
+        <label class="form-label">Show time</label>
+        <select name="timing" class="form-select">
+          <option value="">Any time</option>
+          <option value="morning" {% if f.timing == 'morning' %}selected{% endif %}>Morning (5 AM - 12 PM)</option>
+          <option value="afternoon" {% if f.timing == 'afternoon' %}selected{% endif %}>Afternoon (12 - 5 PM)</option>
+          <option value="evening" {% if f.timing == 'evening' %}selected{% endif %}>Evening (5 - 9 PM)</option>
+          <option value="night" {% if f.timing == 'night' %}selected{% endif %}>Night (9 PM onwards)</option>
+        </select>
+      </div>
+      <div class="col-6 col-md-2">
+        <label class="form-label">Released from</label>
+        <input type="date" name="release_from" value="{{ f.release_from }}" class="form-control">
+      </div>
+      <div class="col-6 col-md-3">
+        <label class="form-label">Released to</label>
+        <input type="date" name="release_to" value="{{ f.release_to }}" class="form-control">
+      </div>
+    </div>
+  </div>
+</form>
+
+{% if not has_filters and page_obj.number == 1 %}
+  {% include 'movies/movie_row.html' with title='Recommended for you' movies=recommended %}
+  {% include 'movies/movie_row.html' with title='Trending now' movies=trending more='?sort=popular' %}
+  {% include 'movies/movie_row.html' with title='Recently released' movies=recent more='?sort=newest' %}
+  {% include 'movies/movie_row.html' with title='Coming soon' movies=upcoming %}
+{% endif %}
+
+<div class="section-head">
+  <h2>{% if has_filters %}Search results{% else %}All movies{% endif %}</h2>
+  <span class="text-muted small">{{ total_count }} movie{{ total_count|pluralize }} found
+    {% if has_filters or f.sort != 'popular' %}&middot; <a href="{% url 'movie_list' %}">Clear filters</a>{% endif %}</span>
+</div>
+
+<div class="mgrid mb-4">
+  {% for m in page_obj %}{% include 'movies/movie_card.html' %}
+  {% empty %}
+  <div style="grid-column:1/-1" class="text-center text-muted py-5">
+    No movies match your search. <a href="{% url 'movie_list' %}">Clear filters</a>
+  </div>
+  {% endfor %}
+</div>
+
+{% if page_obj.paginator.num_pages > 1 %}
+<nav aria-label="Pages">
+  <ul class="pagination justify-content-center">
+    {% if page_obj.has_previous %}
+      <li class="page-item"><a class="page-link" href="?{% if qs %}{{ qs }}&amp;{% endif %}page={{ page_obj.previous_page_number }}">Previous</a></li>
+    {% endif %}
+    {% for n in page_obj.paginator.page_range %}
+      {% if n == page_obj.number %}
+        <li class="page-item active"><span class="page-link">{{ n }}</span></li>
+      {% elif n >= page_obj.number|add:"-2" and n <= page_obj.number|add:"2" %}
+        <li class="page-item"><a class="page-link" href="?{% if qs %}{{ qs }}&amp;{% endif %}page={{ n }}">{{ n }}</a></li>
+      {% endif %}
+    {% endfor %}
+    {% if page_obj.has_next %}
+      <li class="page-item"><a class="page-link" href="?{% if qs %}{{ qs }}&amp;{% endif %}page={{ page_obj.next_page_number }}">Next</a></li>
+    {% endif %}
+  </ul>
+</nav>
+{% endif %}
+{% endblock %}

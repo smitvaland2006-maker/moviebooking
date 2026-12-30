@@ -1,0 +1,12 @@
+Django==6.0.4
+celery==5.5.3
+kombu==5.5.4
+redis==5.2.1
+razorpay
+reportlab
+qrcode[pil]
+pillow
+python-dotenv
+dj-database-url
+psycopg[binary]>=3.2
+whitenoise>=6.7

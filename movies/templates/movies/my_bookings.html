@@ -1,0 +1,65 @@
+{% extends 'movies/base.html' %}
+{% block title %}My Bookings | MovieBooking{% endblock %}
+
+{% block content %}
+<div class="d-flex justify-content-between align-items-center mb-3">
+  <h3 class="fw-bold mb-0">My bookings</h3>
+  <a href="{% url 'profile' %}" class="btn btn-sm btn-outline-light">Payment history</a>
+</div>
+
+
+{% for b in bookings %}
+<div class="card p-3 p-md-4 mb-3">
+  <div class="d-flex flex-wrap justify-content-between align-items-start gap-3">
+    <div>
+      <h5 class="fw-bold mb-1">{{ b.show.movie.title }}</h5>
+      <div class="text-muted">
+        {{ b.show.theater.name }}{% if b.show.theater %}, {{ b.show.theater.city.name }}{% endif %} · {{ b.show.screen }}
+      </div>
+      <div class="text-muted">{{ b.show.show_date|date:"D, d M Y" }} · {{ b.show.show_time|time:"h:i A" }}</div>
+      <div class="mt-1">
+        {% if b.seat_labels %}Seats: <strong>{{ b.seat_labels|join:", " }}</strong> · {% endif %}
+        <strong>₹{{ b.total_amount }}</strong>
+      </div>
+      {% if b.status == "confirmed" and b.ticket_emailed_at %}
+        <div class="small text-success mt-1"><i class="bi bi-envelope-check"></i> Ticket emailed</div>
+      {% endif %}
+    </div>
+
+    <div class="text-end">
+      {% if b.status == "confirmed" %}
+        <span class="badge text-bg-success mb-2">Confirmed</span><br>
+        <a href="{% url 'ticket' b.id %}" class="btn btn-sm btn-danger">View ticket</a>
+        <a href="{% url 'ticket_pdf' b.id %}" class="btn btn-sm btn-outline-light"><i class="bi bi-file-earmark-pdf"></i> PDF</a>
+        <form method="post" action="{% url 'email_ticket' b.id %}" class="d-inline">
+          {% csrf_token %}
+          <button class="btn btn-sm btn-outline-light"><i class="bi bi-envelope"></i> Email me</button>
+        </form>
+        {% if b.can_cancel %}
+        <form method="post" action="{% url 'cancel_booking' b.id %}" class="d-inline"
+              onsubmit="return confirm('Cancel this booking and get a refund?');">
+          {% csrf_token %}
+          <button class="btn btn-sm btn-outline-danger">Cancel &amp; refund</button>
+        </form>
+        {% endif %}
+
+      {% elif b.status == "pending" %}
+        <span class="badge text-bg-warning mb-2">Pending payment</span><br>
+        <a href="{% url 'checkout' b.id %}" class="btn btn-sm btn-danger">Pay now</a>
+        <form method="post" action="{% url 'cancel_booking' b.id %}" class="d-inline">
+          {% csrf_token %}
+          <button class="btn btn-sm btn-outline-light">Cancel</button>
+        </form>
+
+      {% else %}
+        <span class="badge text-bg-secondary">Cancelled</span>
+      {% endif %}
+    </div>
+  </div>
+</div>
+{% empty %}
+  <div class="card p-4 text-center text-muted">
+    You have no bookings yet. <a href="{% url 'movie_list' %}">Browse movies</a>
+  </div>
+{% endfor %}
+{% endblock %}
