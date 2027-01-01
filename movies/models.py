@@ -91,6 +91,8 @@ class Movie(models.Model):
 
     def __str__(self):
         return self.title
+    shows = None
+    posters = None
 
 
 class CastMember(models.Model):
